@@ -2,7 +2,32 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { Experiment, Metric, Run } from "@/lib/db/types";
+import { computeBayesianAbMetrics, type AbMetrics } from "@/lib/stats/beta";
 import { ResultForm } from "./result-form";
+
+type ConditionStatus = "met" | "not_met" | "insufficient";
+
+function fmtPct(x: number): string {
+  return `${(x * 100).toFixed(2)}%`;
+}
+
+function fmtCi(ci: [number, number]): string {
+  return `${fmtPct(ci[0])} – ${fmtPct(ci[1])}`;
+}
+
+function evaluateLaunch(
+  armA: Run | null,
+  armB: Run | null,
+  metrics: AbMetrics | null,
+): ConditionStatus {
+  if (!armA || !armB || !metrics) return "insufficient";
+  return metrics.probabilityBBeatsA >= 0.95 ? "met" : "not_met";
+}
+
+function evaluateStop(armA: Run | null, armB: Run | null): ConditionStatus {
+  if (!armA || !armB) return "insufficient";
+  return armA.visitors >= 100 && armB.visitors >= 100 ? "met" : "not_met";
+}
 
 async function latestRun(
   supabase: Awaited<ReturnType<typeof createClient>>,
@@ -60,6 +85,19 @@ export default async function ExperimentDetailPage({
     latestRun(supabase, exp.id, "B"),
   ]);
 
+  const abMetrics: AbMetrics | null =
+    primary && armA && armB
+      ? computeBayesianAbMetrics({
+          visitorsA: armA.visitors,
+          conversionsA: armA.conversions,
+          visitorsB: armB.visitors,
+          conversionsB: armB.conversions,
+        })
+      : null;
+
+  const launchStatus = evaluateLaunch(armA, armB, abMetrics);
+  const stopStatus = evaluateStop(armA, armB);
+
   return (
     <main className="flex flex-1 flex-col gap-6 p-6 max-w-3xl mx-auto w-full">
       <div className="flex items-center justify-between">
@@ -109,8 +147,110 @@ export default async function ExperimentDetailPage({
         </div>
       </section>
 
+      <section className="flex flex-col gap-3">
+        <h2 className="text-lg font-semibold">Decision view</h2>
+
+        {!primary ? (
+          <p className="text-sm text-zinc-500">Primary metric not configured.</p>
+        ) : (
+          <div className="border rounded p-4 flex flex-col gap-2">
+            <span className="text-xs uppercase tracking-wide text-zinc-500">
+              Primary metric — {primary.name}
+            </span>
+            {abMetrics ? (
+              <div className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm">
+                <StatRow label="A posterior mean" value={fmtPct(abMetrics.posteriorMeanA)} />
+                <StatRow label="B posterior mean" value={fmtPct(abMetrics.posteriorMeanB)} />
+                <StatRow label="A 95% CI" value={fmtCi(abMetrics.credibleIntervalA)} />
+                <StatRow label="B 95% CI" value={fmtCi(abMetrics.credibleIntervalB)} />
+                <StatRow
+                  label="P(B beats A)"
+                  value={fmtPct(abMetrics.probabilityBBeatsA)}
+                />
+                <StatRow
+                  label="Expected loss if choosing B"
+                  value={fmtPct(abMetrics.expectedLossChoosingB)}
+                />
+              </div>
+            ) : (
+              <p className="text-sm text-zinc-500">
+                Not available — need latest results for both arms.
+              </p>
+            )}
+          </div>
+        )}
+
+        <ConditionRow
+          label="Launch condition"
+          text={exp.launch_condition}
+          status={launchStatus}
+          rule="MVP rule: P(B beats A) ≥ 95%"
+        />
+        <ConditionRow
+          label="Stop condition"
+          text={exp.stop_condition}
+          status={stopStatus}
+          rule="MVP rule: each arm has ≥ 100 visitors"
+        />
+      </section>
+
       <ResultForm experimentId={exp.id} />
     </main>
+  );
+}
+
+function StatRow({ label, value }: { label: string; value: string }) {
+  return (
+    <>
+      <span className="text-zinc-500">{label}</span>
+      <span className="font-mono">{value}</span>
+    </>
+  );
+}
+
+function StatusBadge({ status }: { status: ConditionStatus }) {
+  const map: Record<ConditionStatus, { label: string; cls: string }> = {
+    met: {
+      label: "Met",
+      cls: "bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200",
+    },
+    not_met: {
+      label: "Not met",
+      cls: "bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200",
+    },
+    insufficient: {
+      label: "Insufficient data",
+      cls: "bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300",
+    },
+  };
+  const { label, cls } = map[status];
+  return (
+    <span className={`text-xs px-2 py-1 rounded ${cls}`}>{label}</span>
+  );
+}
+
+function ConditionRow({
+  label,
+  text,
+  status,
+  rule,
+}: {
+  label: string;
+  text: string;
+  status: ConditionStatus;
+  rule: string;
+}) {
+  return (
+    <div className="border rounded p-4 flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-xs uppercase tracking-wide text-zinc-500">
+          {label}
+        </span>
+        <StatusBadge status={status} />
+      </div>
+      <p className="text-sm whitespace-pre-wrap">{text}</p>
+      <p className="text-xs text-zinc-500">{rule}</p>
+    </div>
   );
 }
 

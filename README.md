@@ -63,6 +63,19 @@ TypeScript + Tailwind CSS + Supabase Auth, with a login page and a protected
   `count`). MVP only collects `binary` (CVR), but the column is in place so
   later metric types can be added without a schema change.
 - `metrics.unit` is a free-form display unit (`rate`, `seconds`, `usd`, …).
+- **Bayesian A/B (primary metric, CVR only)**: posteriors are
+  `Beta(1 + conversions, 1 + visitors - conversions)` (prior `Beta(1, 1)`).
+  `P(B beats A)` and `expected loss if choosing B = E[max(θ_A - θ_B, 0)]`
+  are estimated with **50,000 Monte Carlo samples** per request, in
+  `src/lib/stats/beta.ts`. No external stats library.
+- **MVP decision rules** (fixed; the free-text `launch_condition` /
+  `stop_condition` are shown but not parsed):
+  - `Launch condition` is `Met` when both arms have a latest run and
+    `P(B beats A) ≥ 0.95`.
+  - `Stop condition` is `Met` when both arms have a latest run and each
+    arm has `visitors ≥ 100`.
+  - Otherwise `Not met`, or `Insufficient data` when a latest run is
+    missing for either arm.
 - `runs` is append-only. Each row is one observation of `(experiment_id,
   arm, visitors, conversions)`. The detail page shows the latest row per
   arm; history views will come later.
