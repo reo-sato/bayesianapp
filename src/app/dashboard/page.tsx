@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
@@ -17,6 +18,20 @@ export default async function DashboardPage() {
       <p className="text-sm text-zinc-700 dark:text-zinc-300">
         Signed in as <span className="font-mono">{user.email}</span>
       </p>
+      <div className="flex items-center gap-3">
+        <Link
+          href="/experiments"
+          className="border rounded px-3 py-2 text-sm"
+        >
+          View experiments
+        </Link>
+        <Link
+          href="/experiments/new"
+          className="bg-black text-white rounded px-3 py-2 text-sm"
+        >
+          Create experiment
+        </Link>
+      </div>
       <form action="/auth/signout" method="post">
         <button
           type="submit"
