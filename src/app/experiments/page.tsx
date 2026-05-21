@@ -46,19 +46,21 @@ export default async function ExperimentsPage() {
       ) : (
         <ul className="flex flex-col gap-3">
           {experiments.map((e) => (
-            <li
-              key={e.id}
-              className="border rounded p-4 flex flex-col gap-1"
-            >
-              <div className="flex items-center justify-between">
-                <span className="font-medium">{e.name}</span>
-                <span className="text-xs uppercase tracking-wide text-zinc-500">
-                  {e.status}
+            <li key={e.id} className="border rounded">
+              <Link
+                href={`/experiments/${e.id}`}
+                className="flex flex-col gap-1 p-4 hover:bg-zinc-50 dark:hover:bg-zinc-900"
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-medium">{e.name}</span>
+                  <span className="text-xs uppercase tracking-wide text-zinc-500">
+                    {e.status}
+                  </span>
+                </div>
+                <span className="text-xs text-zinc-500">
+                  Created {new Date(e.created_at).toLocaleString()}
                 </span>
-              </div>
-              <span className="text-xs text-zinc-500">
-                Created {new Date(e.created_at).toLocaleString()}
-              </span>
+              </Link>
             </li>
           ))}
         </ul>

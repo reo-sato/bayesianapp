@@ -30,9 +30,12 @@ TypeScript + Tailwind CSS + Supabase Auth, with a login page and a protected
    - `NEXT_PUBLIC_SUPABASE_URL`
    - `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 
-3. Apply the database migration. Open the Supabase Dashboard → SQL Editor,
-   paste the contents of `supabase/migrations/0001_experiments.sql`, and run
-   it. This creates the `experiments` and `metrics` tables with RLS enabled.
+3. Apply the database migrations in order, via Supabase Dashboard → SQL
+   Editor:
+   1. `supabase/migrations/0001_experiments.sql` — creates `experiments`
+      and `metrics` with RLS.
+   2. `supabase/migrations/0002_runs.sql` — creates `runs` (per-arm CVR
+      observations stored as an append-only log) with RLS.
 
 4. Create a test user in Supabase (Authentication → Users → Add user) since
    the MVP does not include a sign-up screen yet.
@@ -60,6 +63,9 @@ TypeScript + Tailwind CSS + Supabase Auth, with a login page and a protected
   `count`). MVP only collects `binary` (CVR), but the column is in place so
   later metric types can be added without a schema change.
 - `metrics.unit` is a free-form display unit (`rate`, `seconds`, `usd`, …).
+- `runs` is append-only. Each row is one observation of `(experiment_id,
+  arm, visitors, conversions)`. The detail page shows the latest row per
+  arm; history views will come later.
 - `metrics.guardrail_threshold_pct` is **percent deterioration only** in MVP:
   e.g. `2` means "I am willing to accept up to a 2% degradation on this
   metric." Absolute-value and expected-loss thresholds will be modeled as
@@ -74,6 +80,10 @@ src/
     dashboard/page.tsx              # Protected landing page
     experiments/
       page.tsx                      # List of the user's experiments
+      [id]/
+        page.tsx                    # Experiment detail + latest A/B results
+        result-form.tsx             # Client form to record a run
+        actions.ts                  # Server Action to insert into runs
       new/
         page.tsx                    # New experiment page
         experiment-form.tsx         # Client form

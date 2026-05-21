@@ -15,6 +15,18 @@ export type Experiment = {
   updated_at: string;
 };
 
+export type Arm = "A" | "B";
+
+export type Run = {
+  id: string;
+  experiment_id: string;
+  arm: Arm;
+  visitors: number;
+  conversions: number;
+  recorded_at: string;
+  created_at: string;
+};
+
 export type Metric = {
   id: string;
   experiment_id: string;
